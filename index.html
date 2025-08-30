@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="sk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Generátor Hudby</title>
+    <!-- Pridaná webová ikona (favicon) -->
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%2310B981' d='M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm3.52 14.5a.75.75 0 01-1.06 1.06l-4.25-4.25V7.75a.75.75 0 011.5 0v3.5l3.52 3.52zM12 4.5a7.5 7.5 0 100 15 7.5 7.5 0 000-15z'/%3E%3C/svg%3E" />
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background: linear-gradient(135deg, #1f2937 0%, #0a0e14 100%);
+            color: #E5E7EB;
+        }
+        .container {
+            max-width: 600px;
+            padding: 2.5rem;
+        }
+        textarea {
+            resize: none;
+            height: 120px;
+            transition: all 0.3s ease;
+        }
+        button {
+            background: linear-gradient(90deg, #10b981 0%, #059669 100%);
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+        button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 15px rgba(16, 185, 129, 0.4);
+        }
+        button:disabled {
+            background: #4B5563;
+            cursor: not-allowed;
+            transform: none;
+            box-shadow: none;
+        }
+        .audio-player-container {
+            background-color: #253140;
+            padding: 1.5rem;
+        }
+        .spinner {
+            border: 4px solid rgba(255, 255, 255, 0.3);
+            border-top: 4px solid #10B981;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="flex items-center justify-center min-h-screen">
+
+    <div class="container bg-gray-900 rounded-3xl shadow-2xl p-8 flex flex-col items-center">
+        <h1 class="text-3xl font-bold mb-4 text-center">Vygeneruj si svoju hudbu</h1>
+        <p class="text-center text-gray-400 mb-6">
+            Uvoľni svoju kreativitu! Naše AI dokáže premeniť tvoje textové nápady na originálne melódie. Či už hľadáš 
+            relaxačnú ambientnú hudbu alebo energický rock, stačí opísať, čo máš na mysli.
+        </p>
+        
+        <!-- Zobrazenie kreditov -->
+        <div class="w-full text-center mb-6">
+            <p class="text-lg font-bold text-green-400">Tvoje kredity: <span id="credit-display">6,000</span></p>
+        </div>
+
+        <!-- Vstupné pole pre text -->
+        <label for="prompt-input" class="text-sm font-medium text-gray-400 self-start mb-2">Opis hudby:</label>
+        <textarea id="prompt-input" class="w-full p-4 mb-6 rounded-xl bg-gray-800 text-gray-200 border border-gray-700 focus:outline-none focus:ring-2 focus:ring-green-500" placeholder="Zadaj svoj opis tu..."></textarea>
+        
+        <!-- Tlačidlo na generovanie -->
+        <button id="generate-button" class="text-white font-semibold py-3 px-10 rounded-full shadow-lg focus:outline-none focus:ring-4 focus:ring-green-500 focus:ring-opacity-50">Generovať hudbu</button>
+
+        <!-- Oblast na zobrazenie výsledku -->
+        <div id="result-area" class="w-full mt-8 min-h-[100px] flex justify-center items-center">
+            <p class="text-gray-400">Tvoja hudba sa objaví tu...</p>
+        </div>
+    </div>
+
+    <script>
+        // Referencie na HTML elementy
+        const promptInput = document.getElementById('prompt-input');
+        const generateButton = document.getElementById('generate-button');
+        const resultArea = document.getElementById('result-area');
+        const creditDisplay = document.getElementById('credit-display');
+
+        // Definícia API kľúča priamo v kóde (použi skutočný kľúč tu, ak ho máš)
+        const apiKey = '';
+
+        // Nastavenia kreditov
+        const INITIAL_CREDITS = 6000;
+        const COST_PER_SONG = 1000;
+        const RESTORE_INTERVAL_MS = 60 * 60 * 1000; // 1 hodina v milisekundách
+
+        // Funkcia na aktualizáciu zobrazenia kreditov
+        const updateCreditDisplay = (credits) => {
+            creditDisplay.textContent = credits.toLocaleString();
+            generateButton.disabled = credits < COST_PER_SONG;
+        };
+
+        // Načítanie a obnova kreditov pri načítaní stránky
+        const loadCredits = () => {
+            let credits = localStorage.getItem('music_credits');
+            let timestamps = localStorage.getItem('music_timestamps');
+            
+            if (!credits) {
+                // Prvé spustenie, nastavíme počiatočné kredity
+                credits = INITIAL_CREDITS;
+                localStorage.setItem('music_credits', credits);
+                localStorage.setItem('music_timestamps', JSON.stringify([]));
+            } else {
+                credits = parseInt(credits, 10);
+                timestamps = JSON.parse(timestamps);
+                const now = Date.now();
+                
+                // Vrátenie kreditov, ktoré už vypršali
+                let newTimestamps = [];
+                timestamps.forEach(ts => {
+                    if (now - ts >= RESTORE_INTERVAL_MS) {
+                        credits += COST_PER_SONG;
+                    } else {
+                        newTimestamps.push(ts);
+                    }
+                });
+                
+                localStorage.setItem('music_credits', credits);
+                localStorage.setItem('music_timestamps', JSON.stringify(newTimestamps));
+            }
+            updateCreditDisplay(credits);
+        };
+
+        // Zoznam dostupných SoundHelix skladieb s ich názvami
+        const allSongs = [
+            { title: "Mystical Rhapsody", url: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3" },
+            { title: "Morning Harmony", url: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-2.mp3" },
+            { title: "Galactic Dream", url: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-3.mp3" },
+            { title: "Night Ocean", url: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-4.mp3" },
+            { title: "Winter Melody", url: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-5.mp3" },
+            { title: "Forest Silence", url: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-6.mp3" },
+            { title: "Electronic Pulse", url: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-7.mp3" },
+            { title: "Urban Rhythm", url: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-8.mp3" },
+            { title: "Nostalgic Return", url: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-9.mp3" },
+            { title: "Deep Meditation", url: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-10.mp3" }
+        ];
+        
+        // Zoznam už použitých skladieb v aktuálnej relácii
+        let usedSongs = new Set();
+
+        // Funkcia na výber náhodnej, nepoužitej skladby
+        function getRandomSong() {
+            const availableSongs = allSongs.filter(song => !usedSongs.has(song.url));
+
+            if (availableSongs.length === 0) {
+                // Ak sú všetky skladby použité, resetuj zoznam
+                usedSongs.clear();
+                const randomIndex = Math.floor(Math.random() * allSongs.length);
+                usedSongs.add(allSongs[randomIndex].url);
+                return allSongs[randomIndex];
+            }
+
+            const randomIndex = Math.floor(Math.random() * availableSongs.length);
+            const selectedSong = availableSongs[randomIndex];
+            usedSongs.add(selectedSong.url);
+            return selectedSong;
+        }
+
+        // Funkcia, ktorá spúšťa simuláciu
+        generateButton.addEventListener('click', () => {
+            const currentCredits = parseInt(localStorage.getItem('music_credits'), 10);
+            if (currentCredits < COST_PER_SONG) {
+                const message = 'Nedostatok kreditov. Počkaj, kým sa tvoje kredity obnovia.';
+                resultArea.innerHTML = `<div class="bg-red-500 text-white p-4 rounded-lg shadow-md flex items-center justify-center w-full">${message}</div>`;
+                return;
+            }
+
+            const prompt = promptInput.value.trim();
+
+            if (prompt === '') {
+                // Vlastná chybová správa namiesto alert()
+                const message = 'Prosím, zadaj nejaký textový popis.';
+                resultArea.innerHTML = `<div class="bg-red-500 text-white p-4 rounded-lg shadow-md flex items-center justify-center w-full">${message}</div>`;
+                return;
+            }
+
+            // Zobraz loading animáciu
+            resultArea.innerHTML = `
+                <div class="flex flex-col items-center">
+                    <div class="spinner mb-4"></div>
+                    <p class="text-lg font-medium text-gray-400">Generujem hudbu, prosím čakaj...</p>
+                </div>
+            `;
+
+            // Simulácia oneskorenia pri volaní AI (3 sekundy)
+            setTimeout(() => {
+                // Odpočítanie kreditov a uloženie časovej pečiatky
+                let updatedCredits = currentCredits - COST_PER_SONG;
+                localStorage.setItem('music_credits', updatedCredits);
+
+                let timestamps = JSON.parse(localStorage.getItem('music_timestamps'));
+                timestamps.push(Date.now());
+                localStorage.setItem('music_timestamps', JSON.stringify(timestamps));
+
+                // Aktualizácia zobrazenia kreditov
+                updateCreditDisplay(updatedCredits);
+
+                // Výber náhodnej, nepoužitej skladby
+                const generatedSong = getRandomSong();
+                const audioUrl = generatedSong.url;
+                const audioTitle = generatedSong.title;
+
+                // Vyčisti výsledkovú oblasť
+                resultArea.innerHTML = '';
+
+                // Vytvor nový div pre prehrávač a obrázok
+                const playerContainer = document.createElement('div');
+                playerContainer.className = 'audio-player-container w-full rounded-2xl shadow-lg flex flex-col items-center p-6';
+
+                // Pridaj obrázok
+                const imageElement = document.createElement('img');
+                imageElement.src = 'https://placehold.co/200x200/253140/b8f9e0?text=AI';
+                imageElement.alt = 'Obrázok vygenerovanej hudby';
+                imageElement.className = 'rounded-lg mb-6 shadow-md';
+
+                // Vytvor nový audio element a nastav jeho vlastnosti
+                const audioElement = new Audio(audioUrl);
+                audioElement.controls = true;
+                audioElement.className = 'w-full rounded-full';
+
+                const titleElement = document.createElement('p');
+                titleElement.className = 'text-center text-lg font-semibold mb-4';
+                titleElement.textContent = `Vygenerovaná hudba: ${audioTitle}`;
+
+                const downloadLink = document.createElement('a');
+                downloadLink.href = audioUrl;
+                downloadLink.download = `${audioTitle}.mp3`;
+                downloadLink.className = 'mt-4 text-sm text-green-400 hover:underline';
+                downloadLink.textContent = 'Stiahnuť hudbu';
+
+                // Pridaj prvky do kontajnera
+                playerContainer.appendChild(imageElement);
+                playerContainer.appendChild(titleElement);
+                playerContainer.appendChild(audioElement);
+                playerContainer.appendChild(downloadLink);
+
+                // Pridaj kontajner do výsledkovej oblasti
+                resultArea.appendChild(playerContainer);
+
+                // Pridaj poslucháča udalosti, ktorý zabezpečí, že prehrávanie sa spustí až po načítaní súboru.
+                // Toto pomáha predchádzať chybe "interrupted by a call to pause()".
+                audioElement.addEventListener('canplaythrough', () => {
+                    audioElement.play().catch(e => {
+                        console.error("Autoplay bolo zablokované.", e);
+                        const message = document.createElement('p');
+                        message.className = 'text-center text-red-400 mt-2';
+                        message.textContent = 'Prehrávanie sa automaticky nespustilo. Prosím, stlač tlačidlo prehrávania.';
+                        playerContainer.appendChild(message);
+                    });
+                }, { once: true }); // Udalosť sa vykoná len raz.
+                
+                audioElement.load();
+
+            }, 3000); // 3-sekundové oneskorenie
+        });
+
+        // Načítanie kreditov pri prvom spustení
+        window.onload = loadCredits;
+
+    </script>
+</body>
+</html>
